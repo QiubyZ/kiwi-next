@@ -134,6 +134,25 @@ class TestApplyKiwi160Patches(unittest.TestCase):
             encoding="utf-8",
         )
 
+        # Desktop tab strip patch targets
+        activity = (
+            root
+            / "chrome/android/java/src/org/chromium/chrome/browser/ChromeTabbedActivity.java"
+        )
+        activity.write_text(
+            "public class ChromeTabbedActivity extends ChromeActivity implements PreAttachIntentObserver {\n"
+            "}\n" + activity.read_text(encoding="utf-8"),
+            encoding="utf-8",
+        )
+        handler = root / (
+            "chrome/browser/ui/android/toolbar/java/src/org/chromium/chrome/browser/"
+            "toolbar/top/tab_strip/HeightTransitionHandler.java"
+        )
+        handler.parent.mkdir(parents=True, exist_ok=True)
+        handler.write_text(
+            "    private static final int TRANSITION_THRESHOLD_DP = 412;\n", encoding="utf-8"
+        )
+
     def test_apply_all_and_idempotency(self) -> None:
         overlay_root = Path(__file__).resolve().parent.parent
         with tempfile.TemporaryDirectory() as tmp:

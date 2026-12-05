@@ -1145,6 +1145,51 @@ def patch_branding(chromium_src: Path, overlay_root: Path) -> list[str]:
     return results
 
 
+def patch_phone_desktop_tab_strip(chromium_src: Path) -> list[str]:
+    """Kiwi "Desktop" tab switcher: use the tablet UI (tab strip) on phones.
+
+    Opt out with the shared preference active_tabswitcher != "desktop".
+    """
+    activity = chromium_src / "chrome/android/java/src/org/chromium/chrome/browser/ChromeTabbedActivity.java"
+    override = (
+        "\\1\n"
+        "    // KIWI_DESKTOP_TAB_STRIP: load sw600dp resources so phones get the tab strip.\n"
+        "    @Override\n"
+        "    protected boolean applyOverrides(Context baseContext, Configuration overrideConfig) {\n"
+        "        boolean result = super.applyOverrides(baseContext, overrideConfig);\n"
+        "        String tabSwitcher =\n"
+        "                org.chromium.base.ContextUtils.getAppSharedPreferences()\n"
+        "                        .getString(\"active_tabswitcher\", \"desktop\");\n"
+        "        if (!\"desktop\".equals(tabSwitcher)) return result;\n"
+        "        int current = overrideConfig.smallestScreenWidthDp;\n"
+        "        if (current == 0) {\n"
+        "            current = baseContext.getResources().getConfiguration().smallestScreenWidthDp;\n"
+        "        }\n"
+        "        overrideConfig.smallestScreenWidthDp = Math.max(current, 600);\n"
+        "        return true;\n"
+        "    }\n"
+    )
+    first = _patch_text(
+        activity,
+        "KIWI_DESKTOP_TAB_STRIP",
+        r"(public class ChromeTabbedActivity extends ChromeActivity[^{]*\{)",
+        override,
+        "desktop_tab_strip_activity",
+    )
+    handler = chromium_src / (
+        "chrome/browser/ui/android/toolbar/java/src/org/chromium/chrome/browser/"
+        "toolbar/top/tab_strip/HeightTransitionHandler.java"
+    )
+    second = _patch_text(
+        handler,
+        "TRANSITION_THRESHOLD_DP = 320;",
+        r"TRANSITION_THRESHOLD_DP = 412;",
+        "TRANSITION_THRESHOLD_DP = 320;",
+        "desktop_tab_strip_min_width",
+    )
+    return [first, second]
+
+
 def apply_all(chromium_src: Path, overlay_root: Path) -> list[str]:
     """Apply all Kiwi-on-Chromium-160 patches cleanly."""
     results: list[str] = []
@@ -1160,6 +1205,7 @@ def apply_all(chromium_src: Path, overlay_root: Path) -> list[str]:
     results.extend(patch_inspect_webui_android(chromium_src))
     results.extend(patch_devtools_tcp_server_android(chromium_src))
     results.extend(patch_branding(chromium_src, overlay_root))
+    results.extend(patch_phone_desktop_tab_strip(chromium_src))
     return results
 
 

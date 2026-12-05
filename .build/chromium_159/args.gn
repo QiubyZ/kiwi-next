@@ -3,7 +3,8 @@ target_cpu = "arm64"
 is_debug = false
 is_java_debug = false
 is_component_build = false
-is_official_build = false
+is_official_build = true
+chrome_pgo_phase = 0
 is_chrome_branded = false
 is_clang = true
 

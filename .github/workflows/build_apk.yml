@@ -14,6 +14,9 @@ on:
 
 concurrency: build_test_apk
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: [self-hosted, linux, x64]
@@ -80,6 +83,27 @@ jobs:
           fi
           autoninja -C out/KiwiArm64 chrome_public_apk
           cp out/KiwiArm64/apks/ChromePublic.apk "${GITHUB_WORKSPACE}/kiwi-arm64.apk"
+
+      - name: Sign APK with release key (if secrets are set)
+        env:
+          CHROMIUM_ROOT: ${{ inputs.chromium_workspace || '/opt/chromium' }}
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "::warning::KEYSTORE_BASE64 is not set; APK keeps the build's default signature."
+            exit 0
+          fi
+          trap 'rm -f "$RUNNER_TEMP/release.jks"' EXIT
+          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+          SDK="${CHROMIUM_ROOT}/src/third_party/android_sdk/public"
+          export PATH="${CHROMIUM_ROOT}/src/third_party/jdk/current/bin:$PATH"
+          APKSIGNER="$(find "$SDK/build-tools" -name apksigner -type f | sort -V | tail -1)"
+          "$APKSIGNER" sign --ks "$RUNNER_TEMP/release.jks" --ks-key-alias "$KEY_ALIAS" \
+            --ks-pass env:KEYSTORE_PASSWORD --key-pass env:KEY_PASSWORD kiwi-arm64.apk
+          "$APKSIGNER" verify --print-certs kiwi-arm64.apk
 
       - name: Upload Kiwi ARM64 APK Artifact
         uses: actions/upload-artifact@v4
